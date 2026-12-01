@@ -1,0 +1,34 @@
+# 呼び出し元の .github/workflows/ にコピーしてください。
+name: Request central Codex review
+on:
+  pull_request_target: # zizmor: ignore[dangerous-triggers] 同一repo限定のOIDC転送。PRコード不実行、管理側で再検証。
+    types: [assigned, unassigned, labeled, unlabeled, opened, edited, closed, reopened, synchronize, converted_to_draft, locked, unlocked, enqueued, dequeued, milestoned, demilestoned, ready_for_review, review_requested, review_request_removed, auto_merge_enabled, auto_merge_disabled]
+permissions:
+  id-token: write
+jobs:
+  request-review:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    steps:
+      # No checkout or execution of PR code. OIDC uses the trusted base workflow.
+      - uses: octo-sts/action@f603d3be9d8dd9871a265776e625a27b00effe05 # v1.1.1
+        id: sts
+        with:
+          scope: kani1048/code-base-management
+          identity: request-review
+      - name: Request review in management repository
+        env:
+          GH_TOKEN: ${{ steps.sts.outputs.token }}
+          REVIEW_REPOSITORY: ${{ github.repository }}
+          REVIEW_ACTION: ${{ github.event.action }}
+          REVIEW_PR: ${{ github.event.pull_request.number }}
+          REVIEW_HEAD: ${{ github.event.pull_request.head.sha }}
+          REVIEW_BASE: ${{ github.event.pull_request.base.sha }}
+          REVIEW_MODEL: ${{ vars.CODEX_REVIEW_MODEL }}
+          REVIEW_REASONING_EFFORT: ${{ vars.CODEX_REVIEW_REASONING_EFFORT }}
+        run: |
+          GH_REPO=kani1048/code-base-management gh auth status
+          gh workflow run pr-review.yml -R kani1048/code-base-management --ref main \
+            -f repository="$REVIEW_REPOSITORY" -f pr="$REVIEW_PR" -f event_action="$REVIEW_ACTION" \
+            -f head="$REVIEW_HEAD" -f base="$REVIEW_BASE" \
+            -f model="$REVIEW_MODEL" -f reasoning_effort="$REVIEW_REASONING_EFFORT"
